@@ -1,0 +1,14 @@
+#tf-panel{padding:.85em;margin:.6em 0;border:1px solid #8887;border-radius:8px}
+#tf-panel p,.tf-confirm p{font-size:.93em;line-height:1.65;margin:.55em 0;white-space:pre-line}
+.tf-confirm{max-width:min(92vw,460px);max-height:86dvh;padding:24px;background:#faf6ed;color:#192e2c;border:0;border-radius:15px;overflow:auto;overflow-wrap:anywhere;box-shadow:0 20px 80px #1327264d}
+.tf-confirm::backdrop{background:#091b27a1}
+.tf-confirm h2{font-size:1.45em;color:#173e38;line-height:1.35;margin:.7em 0}
+.tf-confirm small{letter-spacing:.18em;color:#21675b}
+.tf-confirm label{display:block;font-size:.86em;color:#8a421e;margin-block:12px}
+.tf-actions{display:flex;gap:.5em;flex-wrap:wrap;margin-top:12px}
+.tf-actions button{font:inherit;font-size:.92em;background:#1c6159;border:1px solid #789995;color:white;border-radius:.45em;padding:.5em .8em;cursor:pointer}
+.tf-actions button:hover{background:#174d43}
+.tf-confirm .tf-actions{justify-content:flex-end}
+.tf-confirm .tf-actions button:first-child{color:#324e48;background:transparent}
+.tf-message{position:fixed;z-index:2147483600;top:12vh;left:50%;transform:translateX(-50%);pointer-events:none;max-width:90vw;width:max-content;padding:13px 18px;border-radius:8px;background:#174d43;color:white;overflow-wrap:anywhere;box-shadow:0 6px 30px #0004}
+.tf-message.tf-bad{background:#903c2b}

@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>折页 · 角色卡封装台</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#f6f3eb;--ink:#173831;--pine:#1b584d;--rust:#a33e27;--muted:#546860;--line:#cdd2c5;--serif:'Songti SC',STSong,'SimSun',serif}
+body{margin:0;color:var(--ink);font:15px/1.65 'Microsoft YaHei','PingFang SC',sans-serif;background:var(--paper)}
+main,header,footer{width:min(1110px,92%);margin:auto}
+header,footer,.bar,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{padding:24px 0 19px;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:14px;font:700 25px var(--serif);letter-spacing:3px}
+.logo small,.code,small{font:12px/1.6 Consolas,monospace;letter-spacing:1.6px;color:var(--muted)}
+button,input,textarea{font:inherit;color:inherit}
+button,.pick{cursor:pointer;transition:background .16s,transform .16s}
+button{border:0;background:none;padding:0}
+button:disabled{cursor:default;opacity:.46}
+button:not(:disabled):active{transform:translateY(1px)}
+:focus-visible{outline:3px solid #ba6926;outline-offset:4px}
+.hint,#reset{color:var(--muted);font-size:13px}
+#reset{text-decoration:underline;text-underline-offset:4px}
+.online{display:flex;align-items:center;gap:8px;color:var(--pine);font-size:13px}
+.online:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px #31645213}
+h1,h2,h3,p{margin:0}
+h1{font:700 clamp(28px,4vw,42px)/1.3 var(--serif);letter-spacing:2px;margin-bottom:7px}
+.intro{padding:35px 0 28px;align-items:flex-end}
+.intro p{color:var(--muted);font-size:14px}
+.workspace{display:grid;grid-template-columns:1.17fr 1fr;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fffdf7;box-shadow:0 12px 40px #2c372909}
+section,aside{padding:clamp(22px,3.2vw,40px);min-width:0}
+h2{font:700 21px/1.3 var(--serif);display:flex;gap:12px;align-items:center}
+h2 b{font:italic 18px Georgia;color:var(--rust)}
+.pick{display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px dashed #849c8c;border-radius:9px;min-height:136px;gap:5px;width:100%;margin:16px 0 12px;background:#f5f7ef;padding:16px}
+.pick svg{color:var(--pine)}
+.pick:hover,.pick.drag{background:#e2eee3;border-color:var(--pine)}
+#title,#stats,.clip,.hint{overflow-wrap:anywhere}
+#title{font-weight:600}
+#stats,.note{font-size:13px;color:var(--muted)}
+#demo{font-size:13px;color:var(--pine);font-weight:bold}
+hr{border:0;border-top:1px solid #dedfd4;margin:23px 0}
+.modes{display:flex;gap:5px;padding:4px;background:#efefe7;border-radius:9px;margin:16px 0}
+.modes button{flex:1;font-size:14px;min-height:38px;border-radius:6px}
+.modes [aria-pressed=true]{background:var(--pine);color:white}
+label{display:block;margin:12px 0 4px;font-size:13px;font-weight:600}
+input[type=text],textarea{display:block;background:#fffefa;border:1px solid var(--line);border-radius:7px;width:100%;padding:9px 12px;line-height:1.55}
+textarea{resize:vertical;min-height:88px}
+details{font-size:13px;margin-top:10px;color:var(--muted)}
+summary{cursor:pointer}
+aside{display:flex;flex-direction:column;background:#e7ece3;border-left:1px solid #ccd5c9}
+.folio{position:relative;flex:1;background:#fffcf2;box-shadow:0 6px 12px #192b2712,3px 3px 0 -1px #fdfff4,4px 4px 0 -1px #b6c4b6;overflow:hidden;border:1px solid #d3d8c9;border-radius:6px 13px 13px 6px;margin:18px 0 24px}
+.art{height:170px;background:#184e47;position:relative}
+.art svg,.art img{display:block;width:100%;height:100%;object-fit:cover}
+.art img{object-position:50% 32%}
+@media(max-width:780px){#faceNote{display:block;margin-top:6px}}
+.stamp{position:absolute;right:18px;top:0;color:#fff8e5;background:var(--rust);font:16px var(--serif);padding:12px 9px 19px;letter-spacing:3px;writing-mode:vertical-rl;clip-path:polygon(0 0,100% 0,100% 100%,50% 90%,0 100%)}
+.text{padding:20px 25px 24px}
+h3{font:700 24px/1.4 var(--serif);margin-bottom:10px;overflow-wrap:anywhere}
+#visibleFirst{white-space:pre-wrap;font:16px/1.85 var(--serif);max-height:165px;overflow:auto;color:#394e48;overflow-wrap:anywhere}
+#visibleDesc{white-space:pre-wrap;max-height:120px;overflow:auto}
+#go{width:100%;font-weight:600;font-size:16px;letter-spacing:1px;padding:14px 15px;background:var(--pine);color:white;border-radius:9px}
+#go:not(:disabled):hover{background:#123f38}
+#status{font-size:13px;min-height:23px;margin:10px 0 0;color:var(--pine);overflow-wrap:anywhere}
+#status.bad{color:#942a1c;font-weight:600}
+footer{font-size:12px;color:var(--muted);padding:22px 0 32px;align-items:flex-start}
+footer details{margin:0;max-width:720px}
+#custom{padding:9px 0;font-size:13px}
+#importFace{border:1px solid var(--pine);border-radius:6px;padding:6px 12px;margin-right:8px}
+[hidden]{display:none!important}
+@media(max-width:780px){.workspace{grid-template-columns:1fr}.logo small,.code{display:none}aside{border:0;border-top:1px solid var(--line)}.intro{padding:24px 0 20px}.art{height:150px}header{padding-top:17px}.row{flex-wrap:wrap;gap:5px}footer{display:block}section,aside{padding:20px}.line{gap:8px}.modes button{font-size:13px}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo"><svg width="34" height="36" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 6L16 1V30L1 35Z" fill="#174d43"/><path d="M19 1L34 6V35L19 30Z" fill="#a33e27"/><path stroke="#fff9e9" stroke-width="1.6" d="M6 12L12 10M6 17L12 15M24 11L30 13M24 16L30 18"/></svg>折页 <small>TAVERN FOLD</small></div>
+<div class="bar"><span class="online">离线处理</span><button id="reset">重置</button></div>
+</header>
+<main>
+<div class="bar intro"><div><h1>角色卡封装台</h1><p>给角色换一张公开扉页。玩家用折页扩展导入，即可在酒馆中打开完整内容。</p></div><small class="code">SILLYTAVERN  /  TAURITAVERN</small></div>
+<div class="workspace">
+<section>
+<h2><b>01</b> 选择原卡</h2>
+<input type="file" id="source" accept=".png,.json,image/png,application/json" hidden>
+<button class="pick" id="pick"><svg aria-hidden="true" width="33" height="33" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M16 21V4m-7 7 7-7 7 7M5 20v5a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-5"/></svg><span id="title">点击选择，或将原卡拖到这里</span><span id="stats">PNG / JSON　·　V2 / V3　·　最大 40 MiB</span></button>
+<div class="row"><span class="hint">仅在本机处理，不修改原文件。</span><button id="demo">试用示例卡 ↗</button></div>
+<hr>
+<h2><b>02</b> 设置公开扉页</h2>
+<div class="modes" aria-label="占位卡类型"><button data-mode="guide" aria-pressed="true">使用说明</button><button data-mode="joke" aria-pressed="false">整蛊角色</button><button data-mode="custom" aria-pressed="false">自定义</button></div>
+<div hidden id="custom"><button id="importFace">从另一张卡读取</button><span id="faceNote" class="hint">仅读取静态文字与世界书</span></div>
+<input type="file" id="faceFile" accept=".png,.json,image/png,application/json" hidden>
+<label for="name">公开卡名</label><input type="text" id="name" maxlength="80">
+<label for="first">占位开场白</label><textarea id="first" rows="3" maxlength="8000"></textarea>
+<details id="more"><summary>编辑占位设定</summary><label for="desc">角色描述</label><textarea id="desc" maxlength="8000"></textarea><p id="fields" class="clip"></p></details>
+</section>
+<aside>
+<div class="bar"><h2>公开预览</h2><span id="format" class="hint">普通导入器可见</span></div>
+<div class="folio">
+<div class="art">
+<svg viewBox="0 0 440 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true" id="scape">
+<defs><pattern id="ripples" width="55" height="8" patternUnits="userSpaceOnUse"><path d="M0 5h32m7-3h11" stroke="#f4e8bc" stroke-width=".6" opacity=".37"/></pattern></defs>
+<rect width="440" height="180" fill="#245b53"/><circle r="49" cx="258" cy="80" fill="#f6da98"/>
+<path d="M0 92L53 47 91 65 137 36 192 82 225 65 297 112 377 42 440 90V161H0Z" fill="#8eac95"/>
+<path d="M0 53L42 81 82 75 153 105 204 80 241 98 280 94 329 65 405 98 440 82V146H0Z" fill="#528379"/>
+<path d="M0 107L69 88 123 113 176 110 228 129 356 94 440 58V180H0Z" fill="#12453f"/>
+<path d="M0 143L182 124H317L254 146 440 165V180H0Z" fill="#77a797"/>
+<path d="M0 143L182 124H317L254 146 440 165V180H0Z" fill="url(#ripples)"/>
+<path d="M192 150H233L221 156H201Z" fill="#103b36"/><path d="M211 112L192 145H211Z M214 122V145H227Z" fill="#fff4ce"/>
+<path d="M105 29q7-1 11 5 1-7 10-8m25-7q5 0 7 4 2-5 8-5m130 12q5 0 8 5 2-6 9-6" stroke="#f9e9b9" stroke-width="1.5" fill="none"/>
+</svg>
+<img hidden id="picture" alt="原卡公开封面"><span class="stamp">公开页</span>
+</div>
+<div class="text"><h3 id="visibleName"></h3><p id="visibleFirst"></p><details><summary>查看公开设定</summary><p class="clip" id="visibleDesc"></p></details></div>
+</div>
+<p class="note" id="note">PNG 保留原图。JSON 不含封面，山水图仅作预览。</p>
+<p class="note">仅防普通导入。无密码的开源格式无法阻止专门读取。</p>
+<div style="height:16px"></div>
+<button disabled id="go">封装并下载　↓</button>
+<div id="status" role="status">请先选择一张原卡</div>
+</aside>
+</div>
+</main>
+<footer><details><summary>如何分发与还原？</summary><p>只分发下载的折页文件。玩家将 TavernFold 扩展装在自己的酒馆，使用书本按钮「导入折页」选择原文件。当前酒馆会保存可读的角色副本，远程酒馆也会收到卡片。请保留原卡，不要用聊天软件压缩 PNG。角色脚本和模型可能另需联网。</p></details><small>FOLD / 0.1.0</small></footer>
+<script type="module">
+// 同一份源码在浏览器、构建出的单文件工具和酒馆扩展中使用。无网络、无持久化。
+const FIELD = 'tavern_fold';
+const LIMIT = 40 * 1024 * 1024;
+const MAX_JSON = 7 * 1024 * 1024;
+const enc = new TextEncoder();
+const dec = new TextDecoder('utf-8', { fatal: true });
+const pngSig = Uint8Array.of(137,80,78,71,13,10,26,10);
+const mime = { png:'image/png', json:'application/json' };
+const object = x => !!x && typeof x === 'object' && !Array.isArray(x);
+function check(value, message) { if (!value) throw new Error(message); }
+function join(parts) {
+    const out = new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
+    let pos=0;
+    for (const part of parts) { out.set(part,pos); pos+=part.length; }
+    return out;
+}
+function b64(bytes) {
+    let s='';
+    for(let i=0;i<bytes.length;i+=16384) s+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    return btoa(s);
+}
+function un64(s) {
+    check(typeof s==='string' && s.length<=LIMIT,'数据块超出限制');
+    const raw=atob(s), bytes=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+    return bytes;
+}
+const crcTable=Uint32Array.from({length:256},(_,v)=>{
+    for(let i=0;i<8;i++) v=(v>>>1)^((v&1)?0xedb88320:0);
+    return v;
+});
+function crc(bytes) {
+    let x=0xffffffff;
+    for(const byte of bytes) x=(x>>>8)^crcTable[(x^byte)&255];
+    return (~x)>>>0;
+}
+function textChunk(keyword,value) {
+    const data=enc.encode(keyword+'\0'+value);
+    const out=new Uint8Array(data.length+12);
+    const view=new DataView(out.buffer);
+    view.setUint32(0,data.length);
+    out.set(enc.encode('tEXt'),4);
+    out.set(data,8);
+    view.setUint32(out.length-4,crc(out.subarray(4,-4)));
+    return out;
+}
+// 只复制已知图像块，避免遗留其他 tEXt / iTXt / zTXt 版本、EXIF 或尾随文件。
+const imageTypes=new Set(['IHDR','PLTE','IDAT','tRNS','sRGB','gAMA','cHRM','pHYs','sBIT','bKGD','acTL','fcTL','fdAT']);
+function parsePng(bytes) {
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+    const metadata=new Map(), pixels=[];
+    let end, idat=false;
+    for(let offset=8,count=0;offset+12<=bytes.length;count++){
+        const n=view.getUint32(offset), next=offset+n+12;
+        check(next<=bytes.length && count<50000,'PNG 块长度异常');
+        const type=dec.decode(bytes.subarray(offset+4,offset+8));
+        const data=bytes.subarray(offset+8,next-4);
+        check(crc(bytes.subarray(offset+4,next-4))===view.getUint32(next-4),'PNG 校验失败，请选择未损坏的原图');
+        if(!count) check(type==='IHDR' && n===13,'PNG 缺少图像头');
+        if(type==='IEND'){ end=bytes.subarray(offset,next); break; }
+        if(type==='IDAT') idat=true;
+        if(imageTypes.has(type)) pixels.push(bytes.subarray(offset,next));
+        if(['tEXt','iTXt','zTXt'].includes(type)){
+            const split=data.indexOf(0);
+            const key=split>0 && split<80?String.fromCharCode(...data.subarray(0,split)).toLowerCase():'';
+            if(key==='chara'||key==='ccv3'){
+                check(type==='tEXt','检测到非标准 PNG 卡块，请先用酒馆重新导出标准 PNG 或 JSON');
+                check(!metadata.has(key),'同名卡块重复，请从酒馆重新导出');
+                metadata.set(key,data.subarray(split+1));
+            }
+        }
+        offset=next;
+    }
+    check(end && idat && end.byteLength===12,'PNG 图像不完整');
+    const block=metadata.get('ccv3')||metadata.get('chara');
+    check(block,'图片里没有角色卡数据，请选择原始 PNG，勿用截图');
+    return {text:dec.decode(un64(dec.decode(block))),image:{pixels,end}};
+}
+function validate(card) {
+    check(object(card) && object(card.data) && typeof card.data.name==='string' && card.data.name.trim(),
+        '需要带有角色名的 V2 / V3 角色卡，不能直接使用世界书');
+    check(['chara_card_v2','chara_card_v3'].includes(card.spec),'仅支持标准 V2 / V3 角色卡');
+    const d=card.data;
+    check(typeof d.first_mes==='string' && typeof d.description==='string','卡片缺少开场白或描述字段');
+    check(d.extensions==null || object(d.extensions),'角色扩展字段格式错误');
+    if(d.character_book) check(Array.isArray(d.character_book.entries),'世界书条目格式错误');
+    return card;
+}
+function parse(bytes) {
+    check(bytes?.length && bytes.length<=LIMIT,'请选择不超过 40 MiB 的非空文件');
+    let text,image=null;
+    if(pngSig.every((v,i)=>bytes[i]===v)) ({text,image}=parsePng(bytes));
+    else text=dec.decode(bytes);
+    let card;
+    try { card=JSON.parse(text); } catch { throw new Error('无法解析角色卡，请选择 PNG 或 JSON 原文件'); }
+    return {card:validate(card),image,format:image?'png':'json'};
+}
+async function read(file) {
+    check(file && file.size<=LIMIT,'请先选择文件，最大 40 MiB');
+    return parse(new Uint8Array(await file.arrayBuffer()));
+}
+function encode(card,image) {
+    const bytes=enc.encode(JSON.stringify(card));
+    if(!image) return bytes;
+    const data=b64(bytes);
+    const parts=[pngSig,...image.pixels,textChunk('chara',data)];
+    if(card.spec==='chara_card_v3') parts.push(textChunk('ccv3',data));
+    parts.push(image.end);
+    check(parts.reduce((n,p)=>n+p.length,0)<=LIMIT,'成品超过 40 MiB，请缩小原图或改用 JSON');
+    return join(parts);
+}
+function output(card,image,suffix='') {
+    const format=image?'png':'json';
+    const base=card.data.name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim().slice(0,75)||'角色卡';
+    return new File([encode(card,image)],base+suffix+'.'+format,{type:mime[format]});
+}
+const PRESETS={
+    guide:{name:'折页 · 阅读说明',description:'这是为 SillyTavern 和 TauriTavern 制作的受保护角色卡。',first_mes:'请安装「折页」扩展，点击「导入折页」，重新选择这份原文件。'},
+    joke:{name:'茶水间管理员',description:'你是一位热心的酒馆管理员，随身带着保温杯和一本厚厚的安装手册。',first_mes:'管理员把保温杯往桌上一放。\n“来都来了，先翻到《酒馆安装指南》第 1 页。茶，还是咖啡？”'}
+};
+function plain(str,max) {
+    return String(str??'').replace(/[<>［］\[\]{}]/g,c=>({'<':'＜','>':'＞','[':'［',']':'］','{':'｛','}':'｝'}[c]||c)).replace(/\0/g,'').trim().slice(0,max);
+}
+// 外层永远以白名单重新构造。自定义占位卡不继承原始扩展、宏、外链图片或脚本。
+function cover(input) {
+    const data={};
+    for(const key of ['name','description','personality','scenario','first_mes','mes_example']){
+        data[key]=plain(input?.[key],key==='name'?80:8000);
+    }
+    check(data.name && data.first_mes,'公开卡名和占位开场白不能为空');
+    const entries=input?.character_book?.entries;
+    if(Array.isArray(entries) && entries.length){
+        check(entries.length<=60,'占位世界书最多 60 条');
+        data.character_book={name:plain(input.character_book.name,100)||'折页小册',extensions:{},entries:entries.map((e,id)=>({
+            id,keys:Array.isArray(e.keys)?e.keys.slice(0,20).map(k=>plain(k,100)):[],
+            content:plain(e.content,3000),enabled:e.enabled!==false,constant:e.constant===true,
+            insertion_order:id+1,use_regex:false,extensions:{}
+        }))};
+    }
+    check(enc.encode(JSON.stringify(data)).length<=131072,'公开占位内容超过 128 KiB，请精简');
+    return data;
+}
+function assertSource(card) {
+    validate(card);
+    const x=card.data.extensions||{};
+    check(!(FIELD in x),'这是折页成品或工作副本，请使用原始卡或酒馆中的受保护分享');
+    check(!JSON.stringify(x.tavern_helper?.scripts||[]).includes('whole-card-restore-tavern-helper'),
+        '旧版自恢复卡请从未加密的原卡重新制作');
+}
+function summary(card) {
+    const d=card.data,x=d.extensions||{};
+    return {book:d.character_book?.entries?.length||0,regex:x.regex_scripts?.length||0,
+        scripts:(x.tavern_helper?.scripts?.length||0)+(x.TavernHelper_scripts?.length||0),
+        alt:d.alternate_greetings?.length||0,web:/https?:\/\//i.test(JSON.stringify(d))};
+}
+// 无口令的公开格式。随机盐用于每次独立派生，公开域标识不是秘密，不提供对有意读取者的保密性。
+const domain='TavernFold/1 · offline community distribution';
+async function key(salt) {
+    check(globalThis.crypto?.subtle,'当前页面不支持 Web Crypto，请使用本机浏览器或 HTTPS 酒馆');
+    const base=await crypto.subtle.importKey('raw',enc.encode(domain),'HKDF',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'HKDF',salt,info:enc.encode('card'),hash:'SHA-256'},base,
+        {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+function params(iv,face) {
+    return {name:'AES-GCM',iv,additionalData:enc.encode(JSON.stringify([domain,face])),tagLength:128};
+}
+async function seal(card,config) {
+    assertSource(card);
+    const face=cover(config);
+    const data=enc.encode(JSON.stringify(card));
+    check(data.length<=MAX_JSON,'角色卡正文超过 7 MiB，请精简内嵌资源');
+    check(globalThis.crypto?.subtle,'当前环境不支持本地加密，请使用本机浏览器或 HTTPS');
+    const salt=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
+    const encrypted=await crypto.subtle.encrypt(params(iv,face),await key(salt),data);
+    const packet={v:1,salt:b64(salt),iv:b64(iv),body:b64(new Uint8Array(encrypted))};
+    return {spec:'chara_card_v3',spec_version:'3.0',data:{...face,creator_notes:'请用折页扩展导入原文件。',system_prompt:'',
+        post_history_instructions:'',alternate_greetings:[],tags:[],creator:'',character_version:'1',extensions:{[FIELD]:packet}}};
+}
+async function openCard(card) {
+    validate(card);
+    const p=card.data.extensions?.[FIELD];
+    check(p?.v===1 && typeof p.body==='string','请选用折页 v1 的受保护原文件');
+    const face=cover(card.data);
+    const salt=un64(p.salt),iv=un64(p.iv),body=un64(p.body);
+    check(salt.length===32 && iv.length===12 && body.length<=MAX_JSON+16,'封装格式异常');
+    const k=await key(salt);
+    let result;
+    try {result=JSON.parse(dec.decode(await crypto.subtle.decrypt(params(iv,face),k,body)));}
+    catch {throw new Error('校验失败，内容可能已损坏或被修改，请重新取得原文件');}
+    assertSource(result);
+    return {card:result,face};
+}
+async function packageFile(source,face) {
+    const sealed=await seal(source.card,face);
+    const file=output(sealed,source.image,' (折页)');
+    const back=await openCard((await read(file)).card);
+    check(JSON.stringify(back.card)===JSON.stringify(source.card),'成品自检未通过，已停止输出');
+    return file;
+}
+
+const $=id=>document.getElementById(id);
+let source=null,active='guide',url='',generation=0,faceGen=0;
+const templates=structuredClone({...PRESETS,custom:{name:'',first_mes:'',description:''}});
+function status(message,bad=false){
+    $('status').textContent=message;
+    $('status').classList.toggle('bad',bad);
+}
+function show() {
+    const item=templates[active];
+    Object.assign(item,{name:$('name').value,first_mes:$('first').value,description:$('desc').value});
+    $('visibleName').textContent=item.name.trim()||'未填写卡名';
+    $('visibleFirst').textContent=item.first_mes.trim()||'未填写开场白';
+    const entries=item.character_book?.entries||[];
+    $('fields').textContent=entries.length?'公开世界书 '+entries.length+' 条，内容见右侧预览。':'';
+    $('visibleDesc').textContent=[item.description,item.personality,item.scenario,item.mes_example,
+        item.character_book?.name,...entries.map(e=>e.keys.join(' / ')+'\n'+e.content)].filter(Boolean).join('\n\n')||'未填写设定';
+    $('go').disabled=!source||!item.name.trim()||!item.first_mes.trim();
+}
+function mode(key){
+    active=key;
+    for(const el of document.querySelectorAll('[data-mode]')) el.setAttribute('aria-pressed',String(el.dataset.mode===key));
+    $('custom').hidden=key!=='custom';
+    const t=templates[key];
+    $('name').value=t.name;$('first').value=t.first_mes;$('desc').value=t.description;
+    show();
+}
+function clearSource(){
+    if(url) URL.revokeObjectURL(url);
+    url='';source=null;$('picture').hidden=true;$('scape').style.display='';
+    $('picture').removeAttribute('src');
+    $('title').textContent='点击选择，或将原卡拖到这里';
+    $('stats').textContent='PNG / JSON　·　V2 / V3　·　最大 40 MiB';
+    $('format').textContent='普通导入器可见';
+    $('go').textContent='封装并下载　↓';
+    show();
+}
+async function loadSource(file){
+    const token=++generation;
+    clearSource();
+    status('正在检查原卡…');
+    try {
+        const next=await read(file);
+        if(token!==generation)return;
+        assertSource(next.card);
+        const s=summary(next.card);
+        const fmt=next.format.toUpperCase();
+        $('title').textContent=next.card.data.name+'  ·  '+fmt;
+        $('stats').textContent='备用开场 '+s.alt+'　世界书 '+s.book+'　正则 '+s.regex+'　脚本 / 组 '+s.scripts;
+        if(next.image){
+            url=URL.createObjectURL(new Blob([encode(next.card,next.image)],{type:'image/png'}));
+            $('picture').src=url;$('picture').hidden=false;$('scape').style.display='none';
+        }
+        source=next;
+        $('format').textContent=fmt+'  /  普通导入器可见';
+        $('go').textContent='封装并下载 '+fmt+'　↓';
+        show();
+        status(s.web?'含网址，请检查外部资源与离线兼容性。':'原卡已就绪，请确认公开内容。');
+    }catch(e){if(token===generation)status(e.message,true);}
+}
+for(const el of document.querySelectorAll('[data-mode]'))el.onclick=()=>{faceGen++;mode(el.dataset.mode);};
+for(const id of ['name','desc','first']) $(id).oninput=show;
+$('pick').onclick=()=>$('source').click();
+$('source').onchange=e=>{if(e.target.files[0]) loadSource(e.target.files[0]);e.target.value='';};
+$('importFace').onclick=()=>$('faceFile').click();
+$('faceFile').onchange=async e=>{
+    const file=e.target.files[0],token=++faceGen;e.target.value='';
+    if(!file)return;
+    try{
+        const card=(await read(file)).card;
+        if(token!==faceGen)return;
+        assertSource(card);
+        templates.custom=cover(card.data);
+        $('faceNote').textContent='已读取公开文字，未复制脚本和正则';
+        mode('custom');status('请核对公开设定及占位世界书。');
+    }catch(err){if(token===faceGen)status(err.message,true);}
+};
+for(const type of ['dragover','drop']) window.addEventListener(type,e=>e.preventDefault());
+$('pick').ondragover=()=>$('pick').classList.add('drag');
+$('pick').ondragleave=()=>$('pick').classList.remove('drag');
+$('pick').ondrop=e=>{
+    $('pick').classList.remove('drag');
+    if(e.dataTransfer.files.length===1) loadSource(e.dataTransfer.files[0]);
+    else status('请一次拖入一张原卡',true);
+};
+$('demo').onclick=()=>{
+    const card={spec:'chara_card_v3',spec_version:'3.0',data:{name:'渡口守灯人',description:'叶舟在渡口点灯，替过路的人收藏一封未寄出的信。',personality:'沉静，细心',scenario:'落雨的渡口',first_mes:'灯刚亮。你来取信，还是来等船？',mes_example:'',alternate_greetings:['慢一点，岸边青石滑。'],creator:'折页',creator_notes:'仅供测试',system_prompt:'',post_history_instructions:'',tags:[],character_version:'1',extensions:{}}};
+    loadSource(output(card,null));
+};
+$('reset').onclick=()=>location.reload();
+$('go').onclick=async()=>{
+    if(!source)return;
+    const token=generation;
+    status('正在封装并重新读取校验…');
+    for(const e of document.querySelectorAll('input,button,textarea'))e.disabled=true;
+    try{
+        const file=await packageFile(source,templates[active]);
+        if(token!==generation)return;
+        const anchor=document.createElement('a');
+        anchor.href=URL.createObjectURL(file);
+        anchor.download=file.name;
+        document.body.append(anchor);anchor.click();anchor.remove();
+        setTimeout(()=>URL.revokeObjectURL(anchor.href),30000);
+        status('✓ 已通过还原校验，已请求下载 '+file.name+' · '+Math.ceil(file.size/1024)+' KiB');
+    }catch(e){status(e.message,true);}
+    finally{
+        for(const e of document.querySelectorAll('input,button,textarea'))e.disabled=false;
+        show();
+    }
+};
+mode('guide');
+
+</script>
+</body>
+</html>

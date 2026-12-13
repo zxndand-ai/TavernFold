@@ -1,0 +1,131 @@
+import { FIELD, cover, openCard, read, output, packageFile, summary } from './core.js';
+
+function requireState(ok,message) { if(!ok) throw new Error(message); }
+export function marker(card) { return card?.data?.extensions?.[FIELD]; }
+export function working(card) { return marker(card)?.mode==='work'; }
+function cleanScripts(list) {
+    requireState(Array.isArray(list),'无法确认酒馆助手脚本结构，已停止分享');
+    return list.map(item=>{
+        requireState(item?.type==='script'||item?.type==='folder','暂不支持这种脚本格式，已停止分享');
+        const copy={};
+        for(const k of ['type','name','id','info','enabled','color','icon','content','export_with'])
+            if(Object.hasOwn(item,k)) copy[k]=item[k];
+        if(item.type==='folder') {
+            const key=Array.isArray(item.scripts)?'scripts':'children';
+            copy[key]=cleanScripts(item[key]);
+        } else {
+            copy.data=item.export_with?.data===true ? (item.data??{}) : {};
+            copy.button=item.export_with?.button===true ? item.button : {enabled:false,buttons:[]};
+        }
+        return copy;
+    });
+}
+// 从角色文件生成可分享副本，不读取 chat、chatMetadata、消息变量或全局世界书。
+export function prepareShare(card,extras=false) {
+    const src=structuredClone(card), d=src.data, x=d.extensions||{};
+    requireState(working(src),'未找到折页标记，请用折页扩展重新导入原文件');
+    const face=cover(x[FIELD].face);
+    const allowed=['world','depth_prompt','talkativeness','regex_scripts','tavern_helper','chub','v2_spec','character_version'];
+    const other=Object.keys(x).filter(k=>!allowed.includes(k)&&![FIELD,'fav','TavernHelper_scripts','TavernHelper_characterScriptVariables'].includes(k));
+    const extensions={};
+    for(const k of [...allowed,...(extras?other:[])]) {
+        if(Object.hasOwn(x,k)) Object.defineProperty(extensions,k,{value:x[k],enumerable:true,writable:true});
+    }
+    requireState(!x.TavernHelper_scripts?.length,'请先使用酒馆助手迁移旧格式脚本');
+    if(x.tavern_helper) extensions.tavern_helper={scripts:cleanScripts(x.tavern_helper.scripts??[]),variables:{}};
+    const data={extensions};
+    for(const key of ['name','description','personality','scenario','first_mes','mes_example',
+        'creator_notes','system_prompt','post_history_instructions','alternate_greetings','tags',
+        'creator','character_version','character_book','group_only_greetings','nickname','creator_notes_multilingual','source','assets']){
+        if(Object.hasOwn(d,key)) data[key]=d[key];
+    }
+    return {card:{spec:src.spec,spec_version:src.spec_version,data},face,other};
+}
+export function createBridge({context,host,utils,ask}) {
+    function current() {
+        const ctx=context();
+        requireState(!ctx.groupId,'请切换到单个角色再操作');
+        return ctx.characters[ctx.characterId];
+    }
+    async function ingest(file) {
+        const source=await read(file);
+        const {card,face}=await openCard(source.card);
+        const info=summary(card);
+        const ok=await ask('导入「'+card.data.name+'」',[
+            '备用开场 '+info.alt+'   ·   世界书条目 '+info.book+'   ·   正则 '+info.regex+'   ·   脚本 / 文件夹 '+info.scripts,
+            '会把可读工作副本保存到当前酒馆（'+location.host+'）。远程酒馆的主机也会收到正文。不会上传到折页服务。明文副本可被其他导出方式读取。',
+            info.web?'卡中含网址，部分内容可能依赖网络。':'请只导入可信作者的卡。',
+            '扩展不会执行卡内代码。脚本与正则仍由酒馆和已安装插件按原有权限管理。'
+        ],'确认导入');
+        if(!ok) return;
+        const app=await host();
+        requireState(typeof app.processDroppedFiles==='function','此版本缺少角色卡导入接口');
+        const id=crypto.randomUUID();
+        card.data.extensions??={};
+        card.data.extensions[FIELD]={mode:'work',v:1,id,face};
+        const before=new Set(context().characters.map(c=>c?.avatar));
+        const restored=output(card,source.image);
+        await app.processDroppedFiles([restored]);
+        const ctx=context();
+        const added=ctx.characters.filter(c=>c?.avatar&&!before.has(c.avatar));
+        for(const c of added) {
+            if(c.shallow && typeof ctx.getOneCharacter==='function') await ctx.getOneCharacter(c.avatar);
+        }
+        const matches=context().characters.filter(c=>marker(c)?.id===id);
+        requireState(matches.length===1 && !before.has(matches[0].avatar),'未能确认导入结果，请检查角色列表再重试。原文件未改动');
+        return '已导入「'+matches[0].name+'」。请在角色面板核对世界书绑定和脚本权限。';
+    }
+    async function share(format) {
+        requireState(['png','json'].includes(format),'仅支持 PNG 和 JSON');
+        const initial=current(), stamp=marker(initial);
+        requireState(working(initial) && initial.avatar && stamp?.id,'请先打开通过折页导入的角色');
+        const avatar=initial.avatar, id=stamp.id;
+        function same() {
+            const c=current();
+            requireState(c?.avatar===avatar && marker(c)?.id===id,'角色已切换，分享已停止');
+            return c;
+        }
+        const app=await host();
+        const ctx=context();
+        same();
+        requireState(document.querySelector('#form_create')?.getAttribute('actiontype')==='editcharacter',
+            '请先打开当前角色的编辑面板，确认保存完成');
+        // 原生保存函数也可能捕获错误并正常返回。必须收到当前角色的保存确认。
+        let confirmed=false;
+        const event=ctx.eventTypes.CHARACTER_EDITED;
+        const listener=payload=>{
+            const c=payload?.detail?.character;
+            if(c?.avatar===avatar && marker(c)?.id===id) confirmed=true;
+        };
+        ctx.eventSource.on(event,listener);
+        try { await app.createOrEditCharacter(); }
+        finally { ctx.eventSource.removeListener(event,listener); }
+        const saved=same();
+        requireState(confirmed,'没有收到角色保存确认，已取消分享');
+        const response=await fetch('/api/characters/export',{
+            method:'POST',headers:ctx.getRequestHeaders(),cache:'no-store',
+            body:JSON.stringify({avatar_url:avatar,name:saved.name,format})
+        });
+        requireState(response.ok,'酒馆未能导出当前角色');
+        const source=await read(await response.blob());
+        same();
+        requireState(source.format===format && marker(source.card)?.id===id,'酒馆返回的文件不匹配，已停止分享');
+        const preview=prepareShare(source.card), d=preview.card.data;
+        const options=await ask('分享「'+d.name+'」',[
+            '输出 '+format.toUpperCase()+'  ·  公开卡名「'+preview.face.name+'」'+(source.image?'及当前头像。':'。'),
+            '内容取自酒馆刚保存的角色。包含角色设定、正则、允许导出的脚本数据和卡内世界书「'+(d.character_book?.name||'无名或未绑定')+'」。请确认没有私人内容。',
+            '不会打包聊天记录。酒馆助手角色变量和未允许导出的脚本数据已移除。'
+        ],'生成受保护文件',preview.other);
+        if(!options) return;
+        same();
+        const {card,face}=options.extras?prepareShare(source.card,true):preview;
+        const file=await packageFile({card,image:source.image},face);
+        const api=await utils();
+        same();
+        requireState(typeof api.download==='function','当前酒馆没有可用的下载接口');
+        const result=await api.download(file,file.name,file.type,{throwOnFailure:true});
+        if(result?.delivered===false||result?.cancelled||result?.canceled) return '未完成保存，请检查保存位置';
+        return '受保护文件已交给酒馆下载，请检查保存位置。';
+    }
+    return {ingest,share};
+}

@@ -1,0 +1,11 @@
+{
+  "display_name": "折页 · 受保护角色卡",
+  "loading_order": 70,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "TavernFold",
+  "version": "0.1.0",
+  "homePage": ""
+}
