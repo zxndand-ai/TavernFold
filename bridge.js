@@ -67,6 +67,9 @@ export function createBridge({context,host,utils,ask,studio}) {
         const id=crypto.randomUUID();
         card.data.extensions??={};
         card.data.extensions[FIELD]={mode:'work',v:1,id,face,...(trace?{trace}:{})};
+        // 酒馆导入后会直接遍历标签。旧卡可能省略该字段。
+        card.data.tags??=[];
+        card.data.alternate_greetings??=[];
         const before=new Set(context().characters.map(c=>c?.avatar));
         const restored=output(card,source.image);
         if(target) {
