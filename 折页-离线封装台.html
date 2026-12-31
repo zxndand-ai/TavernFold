@@ -433,6 +433,39 @@ $('go').onclick=async()=>{
 };
 mode('guide');
 
+if(window.parent!==window) window.bindTavernFold=async ({file,face,extras,notes,includeExtras},submit)=>{
+    $('demo').hidden=true;
+    $('pick').disabled=true;
+    $('pick').ondrop=null;
+    $('pick').style.opacity='1';
+    $('pick').closest('section').querySelector('h2').lastChild.textContent=' 当前角色';
+    const box=document.createElement('input');
+    box.type='checkbox';
+    const label=document.createElement('label');
+    label.append(box,document.createTextNode(' 包含额外扩展字段（可能有私人数据） '+extras.join('、')));
+    if(extras.length) $('go').before(label);
+    const note=document.createElement('p');
+    note.className='note';note.textContent=notes;
+    $('go').before(note);
+    function reset(){
+        faceGen++;
+        box.checked=!!includeExtras;
+        Object.assign(templates,structuredClone(PRESETS),{custom:structuredClone(face)});
+        $('faceNote').textContent='仅读取静态文字与世界书';
+        mode('joke');
+    }
+    $('reset').onclick=reset;
+    reset();
+    $('go').onclick=async()=>{
+        if(!source)return;
+        $('go').disabled=true;
+        status('正在封装并校验…');
+        try{await submit({face:cover(templates[active]),extras:box.checked});}
+        catch(err){status(err.message,true);show();}
+    };
+    await loadSource(file);
+};
+
 </script>
 </body>
 </html>

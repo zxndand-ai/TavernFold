@@ -2,7 +2,7 @@
 #tf-panel .tf-actions button{padding:.45em .25em}
 #tf-result:empty{display:none}
 #tf-panel p,.tf-confirm p{font-size:.93em;line-height:1.65;margin:.55em 0;white-space:pre-line}
-.tf-confirm{max-width:min(92vw,460px);max-height:86dvh;padding:24px;background:#faf6ed;color:#192e2c;border:0;border-radius:15px;overflow:auto;overflow-wrap:anywhere;box-shadow:0 20px 80px #1327264d}
+.tf-confirm{max-width:min(92vw,460px);max-height:86vh;max-height:86dvh;padding:24px;background:#faf6ed;color:#192e2c;border:0;border-radius:15px;overflow:auto;overflow-wrap:anywhere;box-shadow:0 20px 80px #1327264d}
 .tf-confirm::backdrop{background:#091b27a1}
 .tf-confirm h2{font-size:1.45em;color:#173e38;line-height:1.35;margin:.7em 0}
 .tf-confirm small{letter-spacing:.18em;color:#21675b}
@@ -14,3 +14,14 @@
 .tf-confirm .tf-actions button:first-child{color:#324e48;background:transparent}
 .tf-message{position:fixed;z-index:2147483600;top:12vh;left:50%;transform:translateX(-50%);pointer-events:none;max-width:90vw;width:max-content;padding:13px 18px;border-radius:8px;background:#174d43;color:white;overflow-wrap:anywhere;box-shadow:0 6px 30px #0004}
 .tf-message.tf-bad{background:#903c2b}
+
+dialog.tf-studio{width:min(1160px,96vw);height:94vh;height:94dvh;max-width:98vw;max-height:96dvh;padding:0;border:0;border-radius:12px;background:#faf6ed;overflow:hidden}
+.tf-studio::backdrop{background:#081512a8}
+.tf-studio iframe{width:100%;height:calc(100% - 40px);border:0;display:block}
+.tf-studio>button{display:block;margin-left:auto;height:40px;padding:0 18px;background:none;border:0;color:#174d43;font:inherit;cursor:pointer}
+
+@media(max-width:780px){
+    dialog.tf-studio[open]{margin:auto;width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh;border-radius:0;padding-top:env(safe-area-inset-top);box-sizing:border-box}
+    dialog.tf-confirm[open]{margin:auto;padding:16px;box-sizing:border-box;width:92vw}
+    .tf-confirm .tf-actions button{flex:1 1 100%;min-height:44px}
+}

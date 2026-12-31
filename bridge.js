@@ -41,7 +41,7 @@ export function prepareShare(card,extras=false) {
     }
     return {card:{spec:src.spec,spec_version:src.spec_version,data},face,other};
 }
-export function createBridge({context,host,utils,ask}) {
+export function createBridge({context,host,utils,ask,studio}) {
     function current() {
         const ctx=context();
         requireState(!ctx.groupId,'请切换到单个角色再操作');
@@ -105,20 +105,23 @@ export function createBridge({context,host,utils,ask}) {
         const app=await host();
         const ctx=context();
         same();
-        requireState(document.querySelector('#form_create')?.getAttribute('actiontype')==='editcharacter',
-            '请先打开当前角色的编辑面板，确认保存完成');
-        // 原生保存函数也可能捕获错误并正常返回。必须收到当前角色的保存确认。
-        let confirmed=false;
-        const event=ctx.eventTypes.CHARACTER_EDITED;
-        const listener=payload=>{
-            const c=payload?.detail?.character;
-            if(c?.avatar===avatar && marker(c)?.id===id) confirmed=true;
-        };
-        ctx.eventSource.on(event,listener);
-        try { await app.createOrEditCharacter(); }
-        finally { ctx.eventSource.removeListener(event,listener); }
+        const action=document.querySelector('#form_create')?.getAttribute('actiontype');
+        requireState(action!=='createcharacter','请先保存新角色并选中它');
+        if(action==='editcharacter') {
+            // 原生保存函数也可能捕获错误并正常返回。必须收到当前角色的保存确认。
+            let confirmed=false;
+            const event=ctx.eventTypes.CHARACTER_EDITED;
+            const listener=payload=>{
+                const c=payload?.detail?.character;
+                if(c?.avatar===avatar && marker(c)?.id===id) confirmed=true;
+            };
+            ctx.eventSource.on(event,listener);
+            try { await app.createOrEditCharacter(); }
+            finally { ctx.eventSource.removeListener(event,listener); }
+            same();
+            requireState(confirmed,'没有收到角色保存确认，已取消分享');
+        }
         const saved=same();
-        requireState(confirmed,'没有收到角色保存确认，已取消分享');
         const response=await fetch('/api/characters/export',{
             method:'POST',headers:ctx.getRequestHeaders(),cache:'no-store',
             body:JSON.stringify({avatar_url:avatar,name:saved.name,format})
@@ -128,21 +131,28 @@ export function createBridge({context,host,utils,ask}) {
         same();
         requireState(source.format===format && marker(source.card)?.id===id,'酒馆返回的文件不匹配，已停止分享');
         const preview=prepareShare(source.card), d=preview.card.data;
-        const options=await ask('分享「'+d.name+'」',[
-            '输出 '+format.toUpperCase()+'  ·  公开卡名「'+preview.face.name+'」'+(source.image?'及当前头像。':'。'),
-            '内容取自酒馆刚保存的角色。包含角色设定、正则、允许导出的脚本数据和卡内世界书「'+(d.character_book?.name||'无名或未绑定')+'」。请确认没有私人内容。',
-            '不会打包聊天记录。酒馆助手角色变量和未允许导出的脚本数据已移除。'
-        ],'生成受保护文件',preview.other);
-        if(!options) return;
+        const notes='将分享已保存的角色、正则、允许导出的脚本数据和卡内世界书「'+(d.character_book?.name||'无名或未绑定')+'」，不含聊天记录。请检查私人内容。'+(source.image?'头像公开可见。':'');
+        const submit=async options=>{
+            same();
+            const {card}=options.extras?prepareShare(source.card,true):preview;
+            const file=await packageFile({card,image:source.image},options.face);
+            const api=await utils();
+            same();
+            requireState(typeof api.download==='function','当前酒馆没有可用的下载接口');
+            const result=await api.download(file,file.name,file.type,{throwOnFailure:true});
+            if(result?.delivered===false||result?.cancelled||result?.canceled) return '未完成保存，请检查保存位置';
+            return '受保护文件已交给酒馆下载，请检查保存位置。';
+        };
+        const title='保护分享「'+d.name+'」 · '+format.toUpperCase();
+        const choice=working(source.card)
+            ? await ask(title,['沿用原作者的公开扉页「'+preview.face.name+'」。',notes],'封装并下载',preview.other)
+            : await ask('是否设置整蛊角色？',[title,'设置后可编辑公开扉页。不设置将使用角色名和默认阅读说明。',notes],'设置整蛊角色',preview.other,'不设置，直接下载');
+        if(!choice) return;
         same();
-        const {card,face}=options.extras?prepareShare(source.card,true):preview;
-        const file=await packageFile({card,image:source.image},face);
-        const api=await utils();
-        same();
-        requireState(typeof api.download==='function','当前酒馆没有可用的下载接口');
-        const result=await api.download(file,file.name,file.type,{throwOnFailure:true});
-        if(result?.delivered===false||result?.cancelled||result?.canceled) return '未完成保存，请检查保存位置';
-        return '受保护文件已交给酒馆下载，请检查保存位置。';
+        if(working(source.card)||choice.direct) return submit({face:preview.face,extras:choice.extras});
+        return studio({file:output(preview.card,source.image),face:PRESETS.joke,
+            extras:preview.other,includeExtras:choice.extras,notes,submit});
+
     }
     return {ingest,share};
 }

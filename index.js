@@ -6,7 +6,7 @@ function tag(name,attrs={},label='') {
     el.textContent=label;
     return el;
 }
-function ask(title,lines,action,extras=[]) {
+function ask(title,lines,action,extras=[],directLabel) {
     return new Promise(resolve=>{
         const modal=tag('dialog',{className:'tf-confirm'});
         modal.append(tag('small',{},'折页   /   TAVERN FOLD'),tag('h2',{},title));
@@ -21,14 +21,43 @@ function ask(title,lines,action,extras=[]) {
         actions.append(tag('button',{type:'button',onclick:()=>modal.close()},'取消'),
             tag('button',{type:'button',onclick:()=>modal.close('ok')},action));
         modal.append(actions);
-        modal.onclose=()=>{modal.remove();resolve(modal.returnValue==='ok'?{extras:box.checked}:null);};
+        if(directLabel) actions.insertBefore(tag('button',{type:'button',onclick:()=>modal.close('direct')},directLabel),actions.lastChild);
+        modal.onclose=()=>{
+            modal.remove();
+            resolve(['ok','direct'].includes(modal.returnValue)?{extras:box.checked,direct:modal.returnValue==='direct'}:null);
+        };
+        document.body.append(modal);
+        modal.showModal();
+    });
+}
+async function studio(params) {
+    const {default:html}=await import('./studio-page.js');
+    return new Promise((resolve,reject)=>{
+        const modal=tag('dialog',{className:'tf-studio'});
+        const frame=tag('iframe',{title:'折页 · 角色卡封装台'});
+        const close=tag('button',{type:'button',onclick:()=>modal.close()},'关闭');
+        modal.append(close,frame);
+        modal.onclose=()=>{modal.remove();resolve();};
+        modal.oncancel=e=>{if(close.disabled)e.preventDefault();};
+        frame.onload=async()=>{
+            try {
+                const bind=frame.contentWindow.bindTavernFold;
+                if(!bind) throw Error('封装台加载失败，请更新完整扩展并刷新');
+                await bind(params,async options=>{
+                    close.disabled=true;
+                    try {resolve(await params.submit(options));modal.close();}
+                    finally {close.disabled=false;}
+                });
+            } catch(err){reject(err);modal.close();}
+        };
+        frame.srcdoc=html;
         document.body.append(modal);
         modal.showModal();
     });
 }
 const context=()=>globalThis.SillyTavern.getContext();
 const api=createBridge({context,host:()=>import('../../../../script.js'),
-    utils:()=>import('../../../utils.js'),ask});
+    utils:()=>import('../../../utils.js'),ask,studio});
 let busy=false;
 function notify(message,bad=false) {
     const text=String(message).slice(0,360);
