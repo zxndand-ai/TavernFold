@@ -1,4 +1,4 @@
-import { FIELD, cover, openCard, read, output, packageFile, summary } from './core.js';
+import { FIELD, PRESETS, assertSource, cover, openCard, read, output, packageFile, summary } from './core.js';
 
 function requireState(ok,message) { if(!ok) throw new Error(message); }
 export function marker(card) { return card?.data?.extensions?.[FIELD]; }
@@ -23,8 +23,8 @@ function cleanScripts(list) {
 // 从角色文件生成可分享副本，不读取 chat、chatMetadata、消息变量或全局世界书。
 export function prepareShare(card,extras=false) {
     const src=structuredClone(card), d=src.data, x=d.extensions||{};
-    requireState(working(src),'未找到折页标记，请用折页扩展重新导入原文件');
-    const face=cover(x[FIELD].face);
+    if(!working(src)) assertSource(src);
+    const face=cover(working(src)?x[FIELD].face:{...PRESETS.guide,name:d.name});
     const allowed=['world','depth_prompt','talkativeness','regex_scripts','tavern_helper','chub','v2_spec','character_version'];
     const other=Object.keys(x).filter(k=>!allowed.includes(k)&&![FIELD,'fav','TavernHelper_scripts','TavernHelper_characterScriptVariables'].includes(k));
     const extensions={};
@@ -47,16 +47,19 @@ export function createBridge({context,host,utils,ask}) {
         requireState(!ctx.groupId,'请切换到单个角色再操作');
         return ctx.characters[ctx.characterId];
     }
-    async function ingest(file) {
+    async function ingest(file,target=null) {
+        const avatar=target?.avatar;
+        if(target) requireState(avatar && current()?.avatar===avatar,'请先选中要更新的角色');
         const source=await read(file);
         const {card,face}=await openCard(source.card);
         const info=summary(card);
-        const ok=await ask('导入「'+card.data.name+'」',[
+        const ok=await ask(target?'用「'+card.data.name+'」更新「'+target.name+'」？':'导入「'+card.data.name+'」',[
+            target?'将覆盖 '+avatar+' 的角色设定和本地修改，保留原聊天记录。请确认选对角色。':'将新建角色。如需保留旧聊天，请取消并使用「更新当前角色」。',
             '备用开场 '+info.alt+'   ·   世界书条目 '+info.book+'   ·   正则 '+info.regex+'   ·   脚本 / 文件夹 '+info.scripts,
             '会把可读工作副本保存到当前酒馆（'+location.host+'）。远程酒馆的主机也会收到正文。不会上传到折页服务。明文副本可被其他导出方式读取。',
             info.web?'卡中含网址，部分内容可能依赖网络。':'请只导入可信作者的卡。',
             '扩展不会执行卡内代码。脚本与正则仍由酒馆和已安装插件按原有权限管理。'
-        ],'确认导入');
+        ],target?'确认覆盖角色':'确认导入');
         if(!ok) return;
         const app=await host();
         requireState(typeof app.processDroppedFiles==='function','此版本缺少角色卡导入接口');
@@ -65,6 +68,19 @@ export function createBridge({context,host,utils,ask}) {
         card.data.extensions[FIELD]={mode:'work',v:1,id,face};
         const before=new Set(context().characters.map(c=>c?.avatar));
         const restored=output(card,source.image);
+        if(target) {
+            const selected=current();
+            requireState(selected?.avatar===avatar && selected.chat===target.chat,'角色或聊天已切换，已停止更新');
+            requireState(typeof app.openCharacterChat==='function','当前版本缺少聊天恢复接口');
+            const names=await app.processDroppedFiles([restored],new Map([[restored,avatar]]));
+            requireState(names?.length===1 && names[0]===avatar,'未能确认替换，请检查角色列表');
+            const ctx=context();
+            if(ctx.getOneCharacter) await ctx.getOneCharacter(avatar);
+            requireState(marker(ctx.characters.find(c=>c?.avatar===avatar))?.id===id,'未能核实更新结果，请刷新角色列表');
+            if(ctx.groupId || ctx.characters[ctx.characterId]?.avatar!==avatar) return '已更新，请回到原角色打开历史聊天。';
+            if(target.chat) await app.openCharacterChat(target.chat);
+            return '已更新「'+card.data.name+'」，沿用原角色的聊天记录。';
+        }
         await app.processDroppedFiles([restored]);
         const ctx=context();
         const added=ctx.characters.filter(c=>c?.avatar&&!before.has(c.avatar));
@@ -78,8 +94,9 @@ export function createBridge({context,host,utils,ask}) {
     async function share(format) {
         requireState(['png','json'].includes(format),'仅支持 PNG 和 JSON');
         const initial=current(), stamp=marker(initial);
-        requireState(working(initial) && initial.avatar && stamp?.id,'请先打开通过折页导入的角色');
-        const avatar=initial.avatar, id=stamp.id;
+        requireState(initial?.avatar,'请先打开角色编辑面板');
+        requireState(!stamp || (working(initial)&&stamp.id),'请先用折页导入受保护原文件');
+        const avatar=initial.avatar, id=stamp?.id;
         function same() {
             const c=current();
             requireState(c?.avatar===avatar && marker(c)?.id===id,'角色已切换，分享已停止');

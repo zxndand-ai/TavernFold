@@ -1,4 +1,6 @@
-#tf-panel{padding:.85em;margin:.6em 0;border:1px solid #8887;border-radius:8px}
+#tf-panel .tf-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr));margin:.4em 0}
+#tf-panel .tf-actions button{padding:.45em .25em}
+#tf-result:empty{display:none}
 #tf-panel p,.tf-confirm p{font-size:.93em;line-height:1.65;margin:.55em 0;white-space:pre-line}
 .tf-confirm{max-width:min(92vw,460px);max-height:86dvh;padding:24px;background:#faf6ed;color:#192e2c;border:0;border-radius:15px;overflow:auto;overflow-wrap:anywhere;box-shadow:0 20px 80px #1327264d}
 .tf-confirm::backdrop{background:#091b27a1}

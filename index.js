@@ -49,11 +49,14 @@ async function run(task) {
     } catch(e) {notify(e.message||'操作失败，原文件未改动',true);}
     finally {busy=false;}
 }
-function choose() {
+function choose(update=false) {
+    const ctx=context(), c=ctx.characters[ctx.characterId];
+    if(update && (ctx.groupId || !c?.avatar)) return notify('请先选中要更新的单个角色',true);
+    const target=update?{avatar:c.avatar,name:c.name,chat:c.chat}:null;
     const file=tag('input',{type:'file',accept:'.png,.json,image/png,application/json',hidden:true});
     file.onchange=()=>{
         const selected=file.files[0];file.remove();
-        if(selected) run(()=>api.ingest(selected));
+        if(selected) run(()=>api.ingest(selected,target));
     };
     file.oncancel=()=>file.remove();
     document.body.append(file);
@@ -62,24 +65,33 @@ function choose() {
 function init() {
     if(document.getElementById('tf-panel')) return;
     const panel=tag('div',{id:'tf-panel'});
-    panel.append(tag('strong',{},'折页 · 受保护角色卡'),tag('p',{},'只选择作者发布的原文件。导入后酒馆会保存可读的工作副本。'));
+    const drawer=tag('div',{className:'inline-drawer'});
+    const header=tag('div',{className:'inline-drawer-toggle inline-drawer-header'});
+    header.append(tag('b',{},'折页 · 受保护角色卡'),tag('div',{className:'inline-drawer-icon fa-solid fa-circle-chevron-down down'}));
+    const content=tag('div',{className:'inline-drawer-content'});
+    drawer.append(header,content);
+    panel.append(drawer);
+    content.append(tag('p',{},'打开角色编辑面板即可保护分享。导入会新建角色，更新会保留聊天。酒馆内保存可读副本。'));
     const row=tag('div',{className:'tf-actions'});
-    row.append(tag('button',{type:'button',onclick:choose},'导入折页'));
+    row.append(tag('button',{type:'button',onclick:()=>choose()},'导入折页'),
+        tag('button',{type:'button',onclick:()=>choose(true)},'更新当前角色'));
     for(const ext of ['png','json']){
         row.append(tag('button',{type:'button',onclick:()=>run(()=>api.share(ext))},'保护分享 '+ext.toUpperCase()));
     }
-    panel.append(row,tag('p',{id:'tf-result',role:'status'}));
+    content.append(row,tag('p',{id:'tf-result',role:'status'}));
     const area=document.querySelector('#extensions_settings2, #extensions_settings');
     area?.append(panel);
-    const button=tag('button',{type:'button',id:'tf-import',title:'导入折页',className:'menu_button fa-solid fa-book-open',onclick:choose});
+    const button=tag('button',{type:'button',id:'tf-import',title:'导入折页',className:'menu_button fa-solid fa-book-open',onclick:()=>choose()});
     button.setAttribute('aria-label','导入折页');
     document.getElementById('rm_buttons_container')?.append(button);
     const menu=document.getElementById('char-management-dropdown');
     const ctx=context();
     if(menu && ctx.eventTypes.CHARACTER_MANAGEMENT_DROPDOWN) {
         menu.append(tag('option',{id:'tf-share'},'折页 · 保护分享 PNG'));
+        menu.append(tag('option',{id:'tf-update'},'折页 · 更新当前角色'));
         ctx.eventSource.on(ctx.eventTypes.CHARACTER_MANAGEMENT_DROPDOWN,id=>{
             if(id==='tf-share') run(()=>api.share('png'));
+            if(id==='tf-update') choose(true);
         });
     }
     // 只处理标记工作副本的角色导出选项，不接管其他角色、聊天、网络或文件操作。
