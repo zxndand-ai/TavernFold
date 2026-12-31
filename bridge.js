@@ -52,8 +52,9 @@ export function createBridge({context,host,utils,ask,studio}) {
         if(target) requireState(avatar && current()?.avatar===avatar,'请先选中要更新的角色');
         const source=await read(file);
         const {card,face}=await openCard(source.card);
-        const info=summary(card);
+        const info=summary(card), trace=source.image?.trace;
         const ok=await ask(target?'用「'+card.data.name+'」更新「'+target.name+'」？':'导入「'+card.data.name+'」',[
+            ...(trace?['检测到社区溯源记录，工作副本和再次保护分享的 PNG 会保留该记录。']:[]),
             target?'将覆盖 '+avatar+' 的角色设定和本地修改，保留原聊天记录。请确认选对角色。':'将新建角色。如需保留旧聊天，请取消并使用「更新当前角色」。',
             '备用开场 '+info.alt+'   ·   世界书条目 '+info.book+'   ·   正则 '+info.regex+'   ·   脚本 / 文件夹 '+info.scripts,
             '会把可读工作副本保存到当前酒馆（'+location.host+'）。远程酒馆的主机也会收到正文。不会上传到折页服务。明文副本可被其他导出方式读取。',
@@ -65,7 +66,7 @@ export function createBridge({context,host,utils,ask,studio}) {
         requireState(typeof app.processDroppedFiles==='function','此版本缺少角色卡导入接口');
         const id=crypto.randomUUID();
         card.data.extensions??={};
-        card.data.extensions[FIELD]={mode:'work',v:1,id,face};
+        card.data.extensions[FIELD]={mode:'work',v:1,id,face,...(trace?{trace}:{})};
         const before=new Set(context().characters.map(c=>c?.avatar));
         const restored=output(card,source.image);
         if(target) {
@@ -131,11 +132,13 @@ export function createBridge({context,host,utils,ask,studio}) {
         same();
         requireState(source.format===format && marker(source.card)?.id===id,'酒馆返回的文件不匹配，已停止分享');
         const preview=prepareShare(source.card), d=preview.card.data;
-        const notes='将分享已保存的角色、正则、允许导出的脚本数据和卡内世界书「'+(d.character_book?.name||'无名或未绑定')+'」，不含聊天记录。请检查私人内容。'+(source.image?'头像公开可见。':'');
+        const trace=marker(source.card)?.trace ?? source.image?.trace;
+        const notes=(trace?(source.image?'将保留社区溯源记录。':'JSON 不包含 PNG 溯源块。'):'')+'将分享已保存的角色、正则、允许导出的脚本数据和卡内世界书「'+(d.character_book?.name||'无名或未绑定')+'」，不含聊天记录。请检查私人内容。'+(source.image?'头像公开可见。':'');
         const submit=async options=>{
             same();
             const {card}=options.extras?prepareShare(source.card,true):preview;
-            const file=await packageFile({card,image:source.image},options.face);
+            const image=source.image && {...source.image,trace};
+            const file=await packageFile({card,image},options.face);
             const api=await utils();
             same();
             requireState(typeof api.download==='function','当前酒馆没有可用的下载接口');

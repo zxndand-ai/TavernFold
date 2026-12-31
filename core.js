@@ -35,11 +35,13 @@ function crc(bytes) {
     return (~x)>>>0;
 }
 function textChunk(keyword,value) {
-    const data=enc.encode(keyword+'\0'+value);
+    return pngChunk('tEXt',enc.encode(keyword+'\0'+value));
+}
+function pngChunk(type,data) {
     const out=new Uint8Array(data.length+12);
     const view=new DataView(out.buffer);
     view.setUint32(0,data.length);
-    out.set(enc.encode('tEXt'),4);
+    out.set(enc.encode(type),4);
     out.set(data,8);
     view.setUint32(out.length-4,crc(out.subarray(4,-4)));
     return out;
@@ -48,7 +50,7 @@ function textChunk(keyword,value) {
 const imageTypes=new Set(['IHDR','PLTE','IDAT','tRNS','sRGB','gAMA','cHRM','pHYs','sBIT','bKGD','acTL','fcTL','fdAT']);
 function parsePng(bytes) {
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
-    const metadata=new Map(), pixels=[];
+    const metadata=new Map(), pixels=[], trace={};
     let end, idat=false;
     for(let offset=8,count=0;offset+12<=bytes.length;count++){
         const n=view.getUint32(offset), next=offset+n+12;
@@ -59,6 +61,14 @@ function parsePng(bytes) {
         if(!count) check(type==='IHDR' && n===13,'PNG 缺少图像头');
         if(type==='IEND'){ end=bytes.subarray(offset,next); break; }
         if(type==='IDAT') idat=true;
+        if(type==='trAc' && n>0 && n<=6000) {
+            check(!trace.block,'PNG 溯源块重复');
+            trace.block=b64(data);
+        }
+        if(type==='tEXt' && n===47 && String.fromCharCode(...data.subarray(0,15))==='Babel_Trace_ID\0'){
+            check(!trace.babel,'PNG 溯源 ID 重复');
+            trace.babel=b64(data);
+        }
         if(imageTypes.has(type)) pixels.push(bytes.subarray(offset,next));
         if(['tEXt','iTXt','zTXt'].includes(type)){
             const split=data.indexOf(0);
@@ -74,7 +84,7 @@ function parsePng(bytes) {
     check(end && idat && end.byteLength===12,'PNG 图像不完整');
     const block=metadata.get('ccv3')||metadata.get('chara');
     check(block,'图片里没有角色卡数据，请选择原始 PNG，勿用截图');
-    return {text:dec.decode(un64(dec.decode(block))),image:{pixels,end}};
+    return {text:dec.decode(un64(dec.decode(block))),image:{pixels,end,trace:Object.keys(trace).length?trace:undefined}};
 }
 function validate(card) {
     check(object(card) && object(card.data) && typeof card.data.name==='string' && card.data.name.trim(),
@@ -93,6 +103,14 @@ export function parse(bytes) {
     else text=dec.decode(bytes);
     let card;
     try { card=JSON.parse(text); } catch { throw new Error('无法解析角色卡，请选择 PNG 或 JSON 原文件'); }
+    // 社区在封装之后附加的独立注释。只识别整字段且与 PNG 二进制块一致的记录。
+    const trace=image?.trace, scenario=card?.data?.scenario;
+    if(trace?.block && card?.data?.extensions?.[FIELD]?.body && typeof scenario==='string'
+        && /^\{\{\/\/[a-f0-9]{16}:[A-Za-z0-9+/]{1,8000}\}\}$/.test(scenario)){
+        check(scenario.slice(21,-2)===trace.block.replace(/=+$/,''),'溯源注释与 PNG 记录不一致，请重新获取社区原图');
+        trace.comment=scenario;
+        card.data.scenario='';
+    }
     return {card:validate(card),image,format:image?'png':'json'};
 }
 export async function read(file) {
@@ -100,12 +118,30 @@ export async function read(file) {
     return parse(new Uint8Array(await file.arrayBuffer()));
 }
 export function encode(card,image) {
+    const trace=image?.trace, chunks=[];
+    if(trace?.babel){
+        check(typeof trace.babel==='string' && trace.babel.length===64,'溯源 ID 格式异常');
+        const data=un64(trace.babel);
+        check(data.length===47 && String.fromCharCode(...data.subarray(0,15))==='Babel_Trace_ID\0','溯源 ID 格式异常');
+        chunks.push(pngChunk('tEXt',data));
+    }
+    if(trace?.block){
+        check(typeof trace.block==='string' && trace.block.length<=8000,'溯源块格式异常');
+        const data=un64(trace.block);
+        check(data.length && b64(data)===trace.block,'溯源块格式异常');
+        chunks.push(pngChunk('trAc',data));
+        if(trace.comment && card.data.extensions?.[FIELD]?.body){
+            check(typeof trace.comment==='string' && /^\{\{\/\/[a-f0-9]{16}:/.test(trace.comment)
+                && trace.comment.slice(21)===trace.block.replace(/=+$/,'')+'}}' && card.data.scenario==='','溯源注释与扉页不匹配');
+            card={...card,data:{...card.data,scenario:trace.comment}};
+        }
+    }
     const bytes=enc.encode(JSON.stringify(card));
     if(!image) return bytes;
     const data=b64(bytes);
     const parts=[pngSig,...image.pixels,textChunk('chara',data)];
     if(card.spec==='chara_card_v3') parts.push(textChunk('ccv3',data));
-    parts.push(image.end);
+    parts.push(...chunks,image.end);
     check(parts.reduce((n,p)=>n+p.length,0)<=LIMIT,'成品超过 40 MiB，请缩小原图或改用 JSON');
     return join(parts);
 }
